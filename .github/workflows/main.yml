@@ -41,27 +41,42 @@ jobs:
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Validate Gradle Wrapper
+      - name: Locate Project & Prepare Gradle Wrapper
         run: |
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
+          PROJECT_DIR=$(find . -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -printf "%h\n" | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Error: Could not find settings.gradle or settings.gradle.kts in repository!"
+            ls -la
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          cd "$PROJECT_DIR"
+          if [ ! -f gradlew ]; then
+            echo "gradlew not found — generating wrapper..."
+            gradle wrapper --gradle-version 8.7
+          fi
           chmod +x gradlew
 
       - name: Validate Project
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           ./gradlew --version
           ./gradlew tasks --no-daemon
 
       - name: Clean Project
+        working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew clean --no-daemon
 
       - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Build Release APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew assembleRelease --stacktrace --no-daemon
 
       - name: Build Release AAB
+        working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew bundleRelease --stacktrace --no-daemon
 
       - name: Upload Debug APK
@@ -69,7 +84,7 @@ jobs:
         if: always()
         with:
           name: BSP-SMS-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
           if-no-files-found: warn
           retention-days: 14
 
@@ -78,7 +93,7 @@ jobs:
         if: always()
         with:
           name: BSP-SMS-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          path: "**/build/outputs/apk/release/*.apk"
           if-no-files-found: warn
           retention-days: 14
 
@@ -87,6 +102,6 @@ jobs:
         if: always()
         with:
           name: BSP-SMS-Release-AAB
-          path: app/build/outputs/bundle/release/*.aab
+          path: "**/build/outputs/bundle/release/*.aab"
           if-no-files-found: warn
           retention-days: 14
